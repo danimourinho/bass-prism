@@ -1,0 +1,12 @@
+# build output
+bin/
+build/
+*.o
+*.so
+*.d
+# editor and system files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/

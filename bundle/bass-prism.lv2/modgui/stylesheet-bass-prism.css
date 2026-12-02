@@ -1,0 +1,92 @@
+.bass-prism{{{cns}}} {
+    position: relative;
+    width: 360px;
+    height: 657px;
+    border-radius: 16px;
+    background: #0b0c10 url(/resources/bass-prism-bg.jpg{{{ns}}}) no-repeat 0 0;
+    background-size: 360px 657px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+    -webkit-user-select: none;
+    user-select: none;
+}
+.bass-prism{{{cns}}} .mod-drag-handle {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 20;
+}
+.bass-prism{{{cns}}} .mod-pedal-input,
+.bass-prism{{{cns}}} .mod-pedal-output {
+    top: 89px;
+}
+.bass-prism{{{cns}}} .bp-knob {
+    position: absolute;
+    z-index: 30;
+    background-image: url(/resources/bass-prism-knob.png{{{ns}}});
+    background-repeat: no-repeat;
+    background-position: 0 0;
+}
+.bass-prism{{{cns}}} .bp-k64 { width: 64px; height: 64px; background-size: auto 64px; }
+.bass-prism{{{cns}}} .bp-k56 { width: 56px; height: 56px; background-size: auto 56px; }
+.bass-prism{{{cns}}} .bp-k50 { width: 50px; height: 50px; background-size: auto 50px; }
+.bass-prism{{{cns}}} .bp-lowcomp { left: 30px; top: 247px; }
+.bass-prism{{{cns}}} .bp-lowlevel { left: 30px; top: 361px; }
+.bass-prism{{{cns}}} .bp-middrive { left: 148px; top: 247px; }
+.bass-prism{{{cns}}} .bp-midlevel { left: 148px; top: 361px; }
+.bass-prism{{{cns}}} .bp-highdrive { left: 267px; top: 247px; }
+.bass-prism{{{cns}}} .bp-highlevel { left: 267px; top: 361px; }
+.bass-prism{{{cns}}} .bp-lowmid { left: 41px; top: 514px; }
+.bass-prism{{{cns}}} .bp-midhigh { left: 269px; top: 514px; }
+.bass-prism{{{cns}}} .bp-output { left: 152px; top: 511px; }
+.bass-prism{{{cns}}} .bp-foot {
+    position: absolute;
+    z-index: 30;
+    left: 156px;
+    top: 597px;
+    width: 46px;
+    height: 46px;
+    background: url(/resources/bass-prism-foot.png{{{ns}}}) no-repeat 0 0;
+    background-size: 92px 46px;
+    cursor: pointer;
+}
+.bass-prism{{{cns}}} .bp-foot.on { background-position: -46px 0; }
+.bass-prism{{{cns}}} .bp-feed {
+    position: absolute;
+    z-index: 30;
+    left: 61px;
+    top: 615.5px;
+    width: 30px;
+    height: 17px;
+    background: url(/resources/bass-prism-rocker.png{{{ns}}}) no-repeat 0 0;
+    background-size: 60px 17px;
+    cursor: pointer;
+}
+.bass-prism{{{cns}}} .bp-feed.on { background-position: -30px 0; }
+.bass-prism{{{cns}}} .bp-led {
+    position: absolute;
+    z-index: 30;
+    left: 321px;
+    top: 20px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: transparent;
+}
+.bass-prism{{{cns}}} .bp-led.on {
+    background: radial-gradient(circle at 42% 38%, #f4ffff 0%, #7ff2ff 38%, #19b8d0 78%, #0c7f94 100%);
+    box-shadow: 0 0 6px 2px rgba(80, 230, 255, 0.85), 0 0 16px 5px rgba(40, 200, 235, 0.45);
+}
+.bass-prism{{{cns}}} .bp-led:not(.on) {
+    left: 321px;
+    top: 20px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background:
+        radial-gradient(ellipse 46% 30% at 38% 27%, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.18) 60%, rgba(255, 255, 255, 0) 100%),
+        radial-gradient(ellipse 60% 22% at 52% 86%, rgba(170, 235, 245, 0.30) 0%, rgba(170, 235, 245, 0) 100%),
+        radial-gradient(circle at 46% 44%, #3b6d76 0%, #2a5560 38%, #18363f 72%, #0b1d24 100%);
+    box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.55), inset 0 -1px 2px rgba(120, 210, 225, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 0 3.5px rgba(38, 78, 86, 0.78), 0 0 0 5px rgba(8, 20, 26, 0.35);
+}

@@ -1,0 +1,218 @@
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix pg: <http://lv2plug.in/ns/ext/port-groups#> .
+@prefix pprops: <http://lv2plug.in/ns/ext/port-props#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix units: <http://lv2plug.in/ns/extensions/units#> .
+
+<urn:mod-cookbook:bass-prism>
+    a lv2:Plugin , lv2:DistortionPlugin ;
+    doap:name "Bass Prism" ;
+    doap:license <http://spdx.org/licenses/MIT.html> ;
+    doap:maintainer [ foaf:name "HLG Audio Labs" ] ;
+    rdfs:comment "Three-band parallel distortion for bass." ;
+    lv2:minorVersion 1 ;
+    lv2:microVersion 0 ;
+    lv2:optionalFeature lv2:hardRTCapable ;
+    lv2:requiredFeature <http://lv2plug.in/ns/ext/options#options> ,
+        <http://lv2plug.in/ns/ext/urid#map> ;
+    lv2:extensionData <http://lv2plug.in/ns/ext/options#interface> ;
+    lv2:port [
+    a lv2:InputPort , lv2:AudioPort ;
+    lv2:index 0 ;
+    lv2:symbol "in" ;
+    lv2:name "In"
+] , [
+    a lv2:OutputPort , lv2:AudioPort ;
+    lv2:index 1 ;
+    lv2:symbol "out" ;
+    lv2:name "Out"
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 2 ;
+    lv2:symbol "lowcomp" ;
+    pg:group <urn:mod-cookbook:bass-prism#low> ;
+    lv2:name "Low Comp" ;
+    lv2:default 50 ;
+    lv2:minimum 0 ;
+    lv2:maximum 100 ;
+    units:unit units:pc
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 3 ;
+    lv2:symbol "lowleveldb" ;
+    pg:group <urn:mod-cookbook:bass-prism#low> ;
+    lv2:name "Low Level" ;
+    lv2:default -12 ;
+    lv2:minimum -48 ;
+    lv2:maximum 0 ;
+    units:unit units:db
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 4 ;
+    lv2:symbol "middrive" ;
+    pg:group <urn:mod-cookbook:bass-prism#mid> ;
+    lv2:name "Mid Drive" ;
+    lv2:default 50 ;
+    lv2:minimum 0 ;
+    lv2:maximum 100 ;
+    units:unit units:pc
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 5 ;
+    lv2:symbol "midleveldb" ;
+    pg:group <urn:mod-cookbook:bass-prism#mid> ;
+    lv2:name "Mid Level" ;
+    lv2:default -12 ;
+    lv2:minimum -48 ;
+    lv2:maximum 0 ;
+    units:unit units:db
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 6 ;
+    lv2:symbol "highdrive" ;
+    pg:group <urn:mod-cookbook:bass-prism#high> ;
+    lv2:name "High Drive" ;
+    lv2:default 50 ;
+    lv2:minimum 0 ;
+    lv2:maximum 100 ;
+    units:unit units:pc
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 7 ;
+    lv2:symbol "highleveldb" ;
+    pg:group <urn:mod-cookbook:bass-prism#high> ;
+    lv2:name "High Level" ;
+    lv2:default -12 ;
+    lv2:minimum -48 ;
+    lv2:maximum 0 ;
+    units:unit units:db
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 8 ;
+    lv2:symbol "lowmid" ;
+    pg:group <urn:mod-cookbook:bass-prism#lowmidsplit> ;
+    lv2:name "Low/Mid Split" ;
+    lv2:default 200 ;
+    lv2:minimum 70 ;
+    lv2:maximum 400 ;
+    lv2:portProperty pprops:logarithmic ;
+    units:unit units:hz
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 9 ;
+    lv2:symbol "midhigh" ;
+    pg:group <urn:mod-cookbook:bass-prism#midhighsplit> ;
+    lv2:name "Mid/High Split" ;
+    lv2:default 800 ;
+    lv2:minimum 100 ;
+    lv2:maximum 2000 ;
+    lv2:portProperty pprops:logarithmic ;
+    units:unit units:hz
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 10 ;
+    lv2:symbol "output" ;
+    pg:group <urn:mod-cookbook:bass-prism#output> ;
+    lv2:name "Output" ;
+    lv2:default 70 ;
+    lv2:minimum 0 ;
+    lv2:maximum 100 ;
+    units:unit units:pc
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 11 ;
+    lv2:symbol "feed" ;
+    pg:group <urn:mod-cookbook:bass-prism#feed> ;
+    lv2:name "Feed" ;
+    lv2:default 0 ;
+    lv2:minimum 0 ;
+    lv2:maximum 1 ;
+    lv2:portProperty lv2:integer , lv2:enumeration ;
+    lv2:scalePoint [ rdfs:label "DI" ; rdf:value 0 ] ,
+        [ rdfs:label "PRE-DRIVEN" ; rdf:value 1 ]
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 12 ;
+    lv2:symbol "lowmute" ;
+    pg:group <urn:mod-cookbook:bass-prism#low> ;
+    lv2:name "Low Mute" ;
+    lv2:default 0 ;
+    lv2:minimum 0 ;
+    lv2:maximum 1 ;
+    lv2:portProperty lv2:integer , lv2:toggled
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 13 ;
+    lv2:symbol "midmute" ;
+    pg:group <urn:mod-cookbook:bass-prism#mid> ;
+    lv2:name "Mid Mute" ;
+    lv2:default 0 ;
+    lv2:minimum 0 ;
+    lv2:maximum 1 ;
+    lv2:portProperty lv2:integer , lv2:toggled
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 14 ;
+    lv2:symbol "highmute" ;
+    pg:group <urn:mod-cookbook:bass-prism#high> ;
+    lv2:name "High Mute" ;
+    lv2:default 0 ;
+    lv2:minimum 0 ;
+    lv2:maximum 1 ;
+    lv2:portProperty lv2:integer , lv2:toggled
+] , [
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:index 15 ;
+    lv2:symbol "lv2_enabled" ;
+    lv2:name "Enabled" ;
+    lv2:default 1 ;
+    lv2:minimum 0 ;
+    lv2:maximum 1 ;
+    lv2:portProperty lv2:integer , lv2:toggled ;
+    lv2:designation lv2:enabled
+] .
+
+<urn:mod-cookbook:bass-prism#low>
+    a pg:Group ;
+    lv2:symbol "low" ;
+    lv2:index 0 ;
+    rdfs:label "Low" .
+
+<urn:mod-cookbook:bass-prism#mid>
+    a pg:Group ;
+    lv2:symbol "mid" ;
+    lv2:index 1 ;
+    rdfs:label "Mid" .
+
+<urn:mod-cookbook:bass-prism#high>
+    a pg:Group ;
+    lv2:symbol "high" ;
+    lv2:index 2 ;
+    rdfs:label "High" .
+
+<urn:mod-cookbook:bass-prism#lowmidsplit>
+    a pg:Group ;
+    lv2:symbol "lowmidsplit" ;
+    lv2:index 3 ;
+    rdfs:label "Low/Mid Split" .
+
+<urn:mod-cookbook:bass-prism#midhighsplit>
+    a pg:Group ;
+    lv2:symbol "midhighsplit" ;
+    lv2:index 4 ;
+    rdfs:label "Mid/High Split" .
+
+<urn:mod-cookbook:bass-prism#output>
+    a pg:Group ;
+    lv2:symbol "output" ;
+    lv2:index 5 ;
+    rdfs:label "Output" .
+
+<urn:mod-cookbook:bass-prism#feed>
+    a pg:Group ;
+    lv2:symbol "feed" ;
+    lv2:index 6 ;
+    rdfs:label "Feed" .

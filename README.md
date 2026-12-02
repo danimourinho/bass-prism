@@ -5,7 +5,7 @@ by HLG Audio Labs · free and open source (MIT licence) · mono in, mono out
 
 <p align="center"><img src="docs/bass-prism-face.jpg" alt="Bass Prism pedal face" width="300"></p>
 
-My first plugin, made together with Claude. I wanted a heavy, dirty distortion for djent and progressive metal bass, so I made my own. A **Pro version** with a gate, an EQ and maybe an IR loader is planned, and ideas are welcome.
+My first plugin, made together with Claude. I wanted a heavy, dirty distortion for djent and progressive metal bass, so I made my own.
 
 Bass Prism splits your bass into three bands (Low, Mid and High), treats each band differently, and blends them back together. The low end stays big, clean and tight. The mids and highs get as much distortion as you want. You get a heavy, modern bass tone without losing the foundation.
 

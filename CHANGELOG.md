@@ -9,3 +9,4 @@
 - Soft ceiling on the output so the plugin does not hard-clip
 - Custom worn-metal pedal face
 - One recipe builds for MOD Dwarf, MOD Duo and MOD Duo X (tested on the Dwarf only)
+- Free and open source under the MIT licence

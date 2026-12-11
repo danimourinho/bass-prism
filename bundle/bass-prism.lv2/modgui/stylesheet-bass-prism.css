@@ -64,6 +64,47 @@
     cursor: pointer;
 }
 .bass-prism{{{cns}}} .bp-feed.on { background-position: -30px 0; }
+/* "INPUT" label centred over the Feed rocker, as on the desktop version: a small
+   patch of the desktop face (x 78-168, y 891-921 on the 540-wide face) laid over
+   the background, so the background picture itself stays untouched. */
+.bass-prism{{{cns}}} .bp-input-label {
+    position: absolute;
+    z-index: 1;
+    left: 52px;
+    top: 594px;
+    width: 60px;
+    height: 20px;
+    pointer-events: none;
+    background: url(/resources/bass-prism-input.png{{{ns}}}) no-repeat 0 0;
+    background-size: 60px 20px;
+}
+/* Mute buttons, one per band (same drawing as the desktop version, at 2x).
+   Centres on the 540-wide face: (148, 334), (323, 334), (499, 334); here x 2/3.
+   The round click area (radius 14 on the face) is the element itself; the
+   picture (button plus room for the red glow) sits centred on it and takes no clicks. */
+.bass-prism{{{cns}}} .bp-mute {
+    position: absolute;
+    z-index: 31;
+    top: 213.333px;
+    width: 18.667px;
+    height: 18.667px;
+    border-radius: 50%;
+    cursor: pointer;
+}
+.bass-prism{{{cns}}} .bp-mute-low { left: 89.333px; }
+.bass-prism{{{cns}}} .bp-mute-mid { left: 206px; }
+.bass-prism{{{cns}}} .bp-mute-high { left: 323.333px; }
+.bass-prism{{{cns}}} .bp-mute-art {
+    position: absolute;
+    left: -4.667px;
+    top: -4.667px;
+    width: 28px;
+    height: 28px;
+    pointer-events: none;
+    background: url(/resources/bass-prism-mute.png{{{ns}}}) no-repeat 0 0;
+    background-size: 56px 28px;
+}
+.bass-prism{{{cns}}} .bp-mute.on .bp-mute-art { background-position: -28px 0; }
 .bass-prism{{{cns}}} .bp-led {
     position: absolute;
     z-index: 30;

@@ -42,7 +42,7 @@ If an old version of Bass Prism is already on your device, remove it first so th
 | **Mid/High Split** | 100–2000 Hz | 800 | Where the mid band ends and the high band starts. |
 | **Output** | 0–100 % | 70 | Master volume. 70 % is neutral (no boost or cut). |
 | **Feed** | DI / PRE-DRIVEN | DI | The small rocker switch at the bottom left of the pedal. DI is for a clean bass. PRE-DRIVEN is for a signal that is already distorted. See the next section. |
-| **Low / Mid / High Mute** | on / off | off | Mutes a whole band (its Level goes to silence). Handy for finding the sound of each band on its own. These switches are in the settings screen, not on the pedal face. |
+| **Low / Mid / High Mute** | on / off | off | Mutes a whole band (its Level goes to silence). Handy for finding the sound of each band on its own. These are the small round **M** buttons on the pedal face (one above each band), and they are also in the settings screen. |
 | **Bypass** | on / off | off | Passes your dry signal straight through. |
 
 On the MOD Dwarf the settings screen groups the controls by band (Low, Mid, High, the two splits, Output and Feed).
@@ -67,7 +67,7 @@ Tip: if your sound is fizzy with a pedal in front, flip to PRE-DRIVEN, then use 
 ## Compatibility
 
 Made for **MOD Dwarf, MOD Duo and MOD Duo X** and built from one recipe with the MOD Cloud Builder.
-**Tested only on the MOD Dwarf.** It should work on the Duo and Duo X, but I haven't been able to test it there. Feedback is welcome. The Mute switches are not on the pedal face yet, so on the Duo and Duo X they may be hard to reach.
+**Tested only on the MOD Dwarf.** It should work on the Duo and Duo X, but I haven't been able to test it there. Feedback is welcome.
 
 ## Known issue: help wanted
 

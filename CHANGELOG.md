@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1
+
+- Mute buttons for each band on the pedal face.
+- The INPUT label above the Feed switch is now centred.
+
 ## 1.0 (first release)
 
 - Three-band parallel bass distortion: clean levelled Low band, driven Mid and High bands

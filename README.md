@@ -1,7 +1,7 @@
 # Bass Prism
 
 **Three-band parallel bass distortion for MOD devices** (LV2 plugin)
-by HLG Audio Labs · free and open source (MIT licence) · mono in, mono out
+by HLG Audio Labs · free and open source (MIT licence) · mono and stereo
 
 <p align="center"><img src="docs/bass-prism-face.jpg" alt="Bass Prism pedal face" width="300"></p>
 
@@ -11,11 +11,18 @@ Bass Prism splits your bass into three bands (Low, Mid and High), treats each ba
 
 ## Installation
 
-The plugin is a single recipe file, [`bass-prism.mk`](bass-prism.mk) (download it from this page). To install it:
+Choose a recipe for your signal path. Both versions can coexist on the same board.
 
-1. Connect your MOD device over USB, open the MOD Cloud Builder (builder.mod.audio/buildroot) and upload `bass-prism.mk`.
+| Recipe | Audio routing |
+| --- | --- |
+| [Bass Prism](bass-prism.mk) | One input and one output. Use this version for mono sources to save CPU. |
+| [Bass Prism Stereo](bass-prism-stereo.mk) | Two inputs and two outputs. Both channels share the controls, with independent filters, distortion and low-band compression. |
+
+Stereo processes both channels even with only one input connected. Connect both inputs for stereo playback. The stereo version has its own LV2 URI (`urn:mod-cookbook:bass-prism-stereo`). Existing mono boards keep using the original plugin.
+
+1. Connect your MOD device over USB, open the MOD Cloud Builder (builder.mod.audio/buildroot) and upload the chosen recipe.
 2. The builder compiles Bass Prism for the MOD Dwarf, MOD Duo and MOD Duo X in one go.
-3. Install it to your device from the builder, then add **Bass Prism** to a pedalboard like any other plugin.
+3. Install it to your device from the builder, then add **Bass Prism** or **Bass Prism Stereo** to a pedalboard like any other plugin.
 
 Note: the Cloud Builder installs to real MOD devices only, so it doesn't work for MOD Desktop.
 If an old version of Bass Prism is already on your device, remove it first so the new one shows up.
@@ -94,6 +101,7 @@ The easiest way is the Cloud Builder recipe above. To build it yourself you need
 | Path | What it is |
 |---|---|
 | `bass-prism.mk` | One-file Buildroot recipe for the MOD Cloud Builder (contains everything below) |
+| `bass-prism-stereo.mk` | Self-contained stereo recipe with two independent copies of the v1.1 engine and the same pedal controls |
 | `src/` | The plugin source code (C++, built with DPF) |
 | `bundle/bass-prism.lv2/` | The LV2 description files (`.ttl`) and the pedal face (`modgui`) |
 | `docs/` | Pictures |

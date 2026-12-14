@@ -20,5 +20,10 @@
                     [ lv2:index 6 ; lv2:symbol "lowmid" ; lv2:name "Low/Mid Split" ] ,
                     [ lv2:index 7 ; lv2:symbol "midhigh" ; lv2:name "Mid/High Split" ] ,
                     [ lv2:index 8 ; lv2:symbol "output" ; lv2:name "Output" ] ,
-                    [ lv2:index 9 ; lv2:symbol "feed" ; lv2:name "Feed" ] ;
+                    [ lv2:index 9 ; lv2:symbol "feed" ; lv2:name "Feed" ] ,
+                    [ lv2:index 10 ; lv2:symbol "lowmute" ; lv2:name "Low Mute" ] ,
+                    [ lv2:index 11 ; lv2:symbol "midmute" ; lv2:name "Mid Mute" ] ,
+                    [ lv2:index 12 ; lv2:symbol "highmute" ; lv2:name "High Mute" ] ,
+                    [ lv2:index 13 ; lv2:symbol "cabon" ; lv2:name "Cab" ] ,
+                    [ lv2:index 14 ; lv2:symbol "cablow" ; lv2:name "Low thru Cab" ] ;
     ] .

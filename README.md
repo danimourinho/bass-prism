@@ -19,6 +19,7 @@ The plugin is a single recipe file, [`bass-prism.mk`](bass-prism.mk) (download i
 
 Note: the Cloud Builder installs to real MOD devices only, so it doesn't work for MOD Desktop.
 If an old version of Bass Prism is already on your device, remove it first so the new one shows up.
+After updating from version 1.1 or older, load your pedalboard again once. Your settings are kept.
 
 ## How it works
 
@@ -26,6 +27,7 @@ If an old version of Bass Prism is already on your device, remove it first so th
 - **Mid band:** high-passed, then driven into a smooth clipper. This gives body, growl and bite.
 - **High band:** driven harder into the clipper, then softened with a steep low-pass. This gives grit and aggression without harsh fizz.
 - The Mid and High bands are processed at double the sample rate, which keeps the distortion smooth and clean.
+- An optional speaker cabinet IR (see "The CAB section" below) goes after the bands, on the Mid and High bands by default.
 - A soft ceiling on the final output rounds off very loud peaks, so the plugin itself shouldn't hard-clip.
 
 ## Controls
@@ -43,9 +45,26 @@ If an old version of Bass Prism is already on your device, remove it first so th
 | **Output** | 0–100 % | 70 | Master volume. 70 % is neutral (no boost or cut). |
 | **Feed** | DI / PRE-DRIVEN | DI | The small rocker switch at the bottom left of the pedal. DI is for a clean bass. PRE-DRIVEN is for a signal that is already distorted. See the next section. |
 | **Low / Mid / High Mute** | on / off | off | Mutes a whole band (its Level goes to silence). Handy for finding the sound of each band on its own. These are the small round **M** buttons on the pedal face (one above each band), and they are also in the settings screen. |
+| **Cab** (ON) | on / off | on | Turns the cabinet IR on or off. With no IR file loaded it does nothing. |
+| **Low thru Cab** (LOW THRU) | on / off | off | Off: only the Mid and High bands go through the cabinet, the Low band stays clean. On: all three bands go through it. |
+| **Cab IR** (IR) | a .wav file | none | The speaker cabinet impulse response. |
 | **Bypass** | on / off | off | Passes your dry signal straight through. |
 
-On the MOD Dwarf the settings screen groups the controls by band (Low, Mid, High, the two splits, Output and Feed).
+On the MOD Dwarf the settings screen groups the controls by band (Low, Mid, High, the two splits, Output, Feed and Cab).
+
+## The CAB section: cabinet IR loader
+
+The CAB section is in the bottom right corner of the pedal.
+
+- **IR:** press it to open the list of the speaker cabinet files (.wav) in your device's **Speaker Cabinets IRs** folder, and pick one. The name of the loaded file is shown under CAB ("no IR loaded" when empty). You can also pick the file from the settings screen (**Cab IR**).
+- **ON** (yellow light): turns the cabinet on or off, so you can compare quickly.
+- **LOW THRU** (blue light): by default only the Mid and High bands go through the cabinet, so the low end stays clean and tight. Turn it on to send all three bands through the cabinet. It can be a little louder this way, because many cabinets add some bass.
+
+Details:
+- The loudness of each cabinet is matched automatically (200 Hz to 5 kHz on average at 0 dB), so changing files does not make the volume jump.
+- No added latency. Switching ON or LOW THRU, or changing files while playing, uses a short 10 ms fade, so there are no clicks.
+- With no file loaded, or with ON switched off, Bass Prism sounds exactly as it does without the cabinet, sample for sample.
+- Most WAV files work: 8, 16, 24 or 32-bit, 32 or 64-bit float, mono or stereo (the first channel is used), at any common sample rate (it is converted to your device's rate). The first 2048 samples are used (about 43 ms at 48 kHz), which is plenty for a speaker cabinet.
 
 ## The Feed switch: DI or PRE-DRIVEN
 
@@ -63,6 +82,7 @@ Tip: if your sound is fizzy with a pedal in front, flip to PRE-DRIVEN, then use 
 2. Set the splits to match your bass: a lower Low/Mid split keeps more of the body in the clean low band.
 3. Use Low Comp for weight and sustain, and Mid and High Drive for aggression.
 4. Use the Mute switches to hear what each band contributes.
+5. Load a cabinet IR and flip ON to compare. Keep LOW THRU off for the tightest low end.
 
 ## Compatibility
 

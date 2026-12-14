@@ -2,18 +2,25 @@
 // big and tight, while the mid and high bands are driven hard into a smooth clipper for body and
 // bite. The Feed switch (DI / PRE-DRIVEN) eases the push into the mid and high distortion when the
 // input is already distorted. The DSP is original, written for this plugin from standard audio
-// techniques (biquad filters, 2x oversampling, a rational soft clipper) and tuned by measurement.
+// techniques (biquad filters, 2x oversampling, a rational soft clipper, FFT convolution for the cabinet)
+// and tuned by measurement.
 // No code from other projects is used.
 #include "DistrhoPlugin.hpp"
+#include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <mutex>
 
 // Bass Prism DSP engine: three bands in parallel.
 //   Low  : clean, with a levelling compressor you can really squash
 //   Mid  : high-passed, driven into a soft clipper (2x oversampled), then a gentle high-pass
 //   High : high-passed, driven harder into a soft clipper (2x oversampled), then a steep low-pass
-// Real-time safe: no allocation and no I/O. Per sample it only calls pow (compressor, when above
-// threshold) and tanh (output ceiling, when above -6 dBFS); everything else is plain arithmetic.
+// Optional cabinet IR on the mid and high bands (and the low band with Low thru Cab).
+// Real-time safe: no allocation, no I/O and no locks in the audio thread. Per sample it only calls pow
+// (compressor, when above threshold) and tanh (output ceiling, when above -6 dBFS); everything else is
+// plain arithmetic. The cabinet IR file is read and prepared on a background thread.
 namespace BassPrism {
 
 // ---- voicing constants (tuned by measurement)
@@ -42,6 +49,18 @@ static const float kCompThrCalDb = 5.000000f;
 static const float kPreTrim = 0.25f;      // 12 dB down
 static const float kPreMakeup = 1.9f;     // measured: DI and PRE-DRIVEN within about 1 dB on driven test signals
 
+// Cabinet IR. Only the mid and high bands go through the cabinet; the low band stays clean
+// (unless Low thru Cab is on). The IR is cut to 2048 samples (about 43 ms at 48 kHz, plenty for a
+// speaker cabinet) and its level is set so that 200 Hz .. 5 kHz passes at 0 dB on average, so a new IR
+// does not jump in volume. No IR loaded, or Cab off: the cabinet is skipped entirely, so the sound is
+// exactly the standard Bass Prism.
+static const int kCabPart = 128;                    // partition size: the first 128 taps run directly (no delay)
+static const int kCabFft = 2 * kCabPart;            // FFT size for the remaining partitions
+static const int kCabBins = kCabPart + 1;
+static const int kCabMaxLen = 2048;                 // longest IR used, in samples
+static const int kCabParts = kCabMaxLen / kCabPart;
+static const float kCabFadeS = 0.010f;              // on/off and IR-change fades
+
 struct Settings {
     float lowComp;    // 0..100 %
     float lowLevel;   // 0..100 %
@@ -57,6 +76,8 @@ struct Settings {
     bool  muteLow;    // band mute switches (settings screen)
     bool  muteMid;
     bool  muteHigh;
+    bool  cabOn;      // cabinet IR on/off
+    bool  cabLow;     // Low band through the cabinet too
 };
 
 // Build 21: soft ceiling on the summed wet signal. Below 0.5 (-6 dBFS) the signal passes untouched; above it the
@@ -151,6 +172,234 @@ struct OS2 {
     void reset() { up.reset(); down.reset(); }
 };
 
+// ---- cabinet IR (zero-delay partitioned convolution: the first 128 taps directly, the rest by FFT)
+
+// small radix-2 FFT of kCabFft points, twiddles computed once
+struct CabFft {
+    float cs[kCabFft / 2], sn[kCabFft / 2];
+    int rev[kCabFft];
+    CabFft()
+    {
+        for (int i = 0; i < kCabFft / 2; ++i) {
+            cs[i] = (float)std::cos(6.283185307179586 * i / kCabFft);
+            sn[i] = (float)std::sin(6.283185307179586 * i / kCabFft);
+        }
+        int bits = 0;
+        while ((1 << bits) < kCabFft) ++bits;
+        for (int i = 0; i < kCabFft; ++i) {
+            int r = 0;
+            for (int b = 0; b < bits; ++b) if (i & (1 << b)) r |= 1 << (bits - 1 - b);
+            rev[i] = r;
+        }
+    }
+    // in place; inverse = true uses the conjugate twiddles (no 1/N scaling)
+    void run(float* re, float* im, bool inverse) const
+    {
+        for (int i = 0; i < kCabFft; ++i) {
+            const int j = rev[i];
+            if (j > i) { float t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+        }
+        for (int len = 2; len <= kCabFft; len <<= 1) {
+            const int half = len >> 1, step = kCabFft / len;
+            for (int i = 0; i < kCabFft; i += len) {
+                for (int k = 0; k < half; ++k) {
+                    const float wr = cs[k * step], wi = inverse ? sn[k * step] : -sn[k * step];
+                    const int a = i + k, b = a + half;
+                    const float tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
+                    re[b] = re[a] - tr; im[b] = im[a] - ti;
+                    re[a] += tr; im[a] += ti;
+                }
+            }
+        }
+    }
+};
+
+// a prepared IR: built on a background thread, only read by the audio thread
+struct CabIR {
+    int headLen = 0;                 // taps in the direct part (0 = no IR)
+    int parts = 0;                   // FFT partitions after the direct part
+    float head[kCabPart];
+    float re[kCabParts][kCabBins], im[kCabParts][kCabBins];
+};
+
+// the running convolution (audio thread only)
+struct CabConv {
+    float hist[2 * kCabPart];        // last 128 inputs, stored twice so a window is always contiguous
+    int hpos = 0;
+    float seg[kCabFft];              // previous block + current block
+    float xre[kCabParts][kCabBins], xim[kCabParts][kCabBins];   // spectra of past input blocks
+    int newest = 0;
+    float tail[kCabPart];            // FFT part of the output for the current block
+    float wre[kCabFft], wim[kCabFft];
+    int pos = 0;
+
+    void reset()
+    {
+        std::memset(hist, 0, sizeof(hist)); std::memset(seg, 0, sizeof(seg));
+        std::memset(xre, 0, sizeof(xre)); std::memset(xim, 0, sizeof(xim));
+        std::memset(tail, 0, sizeof(tail));
+        hpos = 0; newest = 0; pos = 0;
+    }
+
+    inline float run(const CabIR& ir, const CabFft& fft, float x)
+    {
+        hist[hpos] = x; hist[hpos + kCabPart] = x;
+        const float* w = hist + hpos + kCabPart;     // w[0] = newest, w[-j] = j samples ago
+        float y = 0.0f;
+        for (int j = 0; j < ir.headLen; ++j) y += ir.head[j] * w[-j];
+        hpos = hpos + 1 == kCabPart ? 0 : hpos + 1;
+        y += tail[pos];
+        seg[kCabPart + pos] = x;
+        if (++pos == kCabPart) { pos = 0; block(ir, fft); }
+        return y;
+    }
+
+private:
+    void block(const CabIR& ir, const CabFft& fft)
+    {
+        if (ir.parts == 0) { std::memmove(seg, seg + kCabPart, kCabPart * sizeof(float)); return; }
+        // spectrum of the last two blocks
+        for (int i = 0; i < kCabFft; ++i) { wre[i] = seg[i]; wim[i] = 0.0f; }
+        fft.run(wre, wim, false);
+        newest = newest + 1 == kCabParts ? 0 : newest + 1;
+        for (int k = 0; k < kCabBins; ++k) { xre[newest][k] = wre[k]; xim[newest][k] = wim[k]; }
+        std::memmove(seg, seg + kCabPart, kCabPart * sizeof(float));
+        // next block's output from partitions 1.. : partition p meets the input block p-1 blocks back
+        for (int k = 0; k < kCabBins; ++k) { wre[k] = 0.0f; wim[k] = 0.0f; }
+        int slot = newest;
+        for (int p = 0; p < ir.parts; ++p) {
+            const float* ar = xre[slot]; const float* ai = xim[slot];
+            const float* br = ir.re[p]; const float* bi = ir.im[p];
+            for (int k = 0; k < kCabBins; ++k) {
+                wre[k] += ar[k] * br[k] - ai[k] * bi[k];
+                wim[k] += ar[k] * bi[k] + ai[k] * br[k];
+            }
+            slot = slot == 0 ? kCabParts - 1 : slot - 1;
+        }
+        for (int k = 1; k < kCabPart; ++k) { wre[kCabFft - k] = wre[k]; wim[kCabFft - k] = -wim[k]; }
+        fft.run(wre, wim, true);
+        for (int i = 0; i < kCabPart; ++i) tail[i] = wre[kCabPart + i] * (1.0f / kCabFft);
+    }
+};
+
+// Turns raw IR samples (already at the plugin's sample rate) into a CabIR. Not real-time: background thread.
+static void prepareCabIR(CabIR& ir, const CabFft& fft, const float* h, int len, float sr)
+{
+    if (len > kCabMaxLen) len = kCabMaxLen;
+    if (len <= 0) { ir.headLen = 0; ir.parts = 0; return; }
+    // level: average power gain over 200 Hz .. 5 kHz (48 points, evenly spaced on a log scale) set to 0 dB
+    double acc = 0.0;
+    const int nf = 48;
+    for (int f = 0; f < nf; ++f) {
+        const double hz = 200.0 * std::pow(25.0, (double)f / (nf - 1));
+        const double w = 6.283185307179586 * hz / sr;
+        double r = 0.0, i = 0.0;
+        for (int n = 0; n < len; ++n) { r += h[n] * std::cos(w * n); i -= h[n] * std::sin(w * n); }
+        acc += r * r + i * i;
+    }
+    const double pw = acc / nf;
+    if (!(pw > 1e-12)) { ir.headLen = 0; ir.parts = 0; return; }   // silent or broken file: no cab
+    const float g = (float)(1.0 / std::sqrt(pw));
+    ir.headLen = len < kCabPart ? len : kCabPart;
+    for (int j = 0; j < kCabPart; ++j) ir.head[j] = j < ir.headLen ? h[j] * g : 0.0f;
+    ir.parts = (len - 1) / kCabPart;   // partitions after the first
+    float re[kCabFft], im[kCabFft];
+    for (int p = 0; p < ir.parts; ++p) {
+        for (int i = 0; i < kCabFft; ++i) {
+            const int n = (p + 1) * kCabPart + i;
+            re[i] = (i < kCabPart && n < len) ? h[n] * g : 0.0f;
+            im[i] = 0.0f;
+        }
+        fft.run(re, im, false);
+        for (int k = 0; k < kCabBins; ++k) { ir.re[p][k] = re[k]; ir.im[p][k] = im[k]; }
+    }
+}
+
+// Reads a WAV file (PCM 8/16/24/32-bit or 32/64-bit float, any channel count: the first channel is used),
+// resamples it to sr and cuts it to kCabMaxLen samples. Returns the number of samples, 0 if it cannot be read.
+static int readCabWav(const char* path, float sr, float* out)
+{
+    FILE* f = std::fopen(path, "rb");
+    if (f == nullptr) return 0;
+    unsigned char hdr[12];
+    int result = 0;
+    uint16_t fmtTag = 0, channels = 0, bits = 0;
+    uint32_t fileSr = 0;
+    bool haveFmt = false;
+    if (std::fread(hdr, 1, 12, f) == 12 && std::memcmp(hdr, "RIFF", 4) == 0 && std::memcmp(hdr + 8, "WAVE", 4) == 0) {
+        unsigned char ch[8];
+        while (std::fread(ch, 1, 8, f) == 8) {
+            const uint32_t size = ch[4] | (ch[5] << 8) | (ch[6] << 16) | ((uint32_t)ch[7] << 24);
+            const long next = std::ftell(f) + (long)size + (long)(size & 1);
+            if (std::memcmp(ch, "fmt ", 4) == 0 && size >= 16) {
+                unsigned char fm[40] = {};
+                if (std::fread(fm, 1, size < 40 ? size : 40, f) < 16) break;
+                fmtTag = fm[0] | (fm[1] << 8);
+                channels = fm[2] | (fm[3] << 8);
+                fileSr = fm[4] | (fm[5] << 8) | (fm[6] << 16) | ((uint32_t)fm[7] << 24);
+                bits = fm[14] | (fm[15] << 8);
+                if (fmtTag == 0xFFFE && size >= 26) fmtTag = fm[24] | (fm[25] << 8);   // WAVE_FORMAT_EXTENSIBLE
+                haveFmt = true;
+            } else if (std::memcmp(ch, "data", 4) == 0 && haveFmt) {
+                const bool isFloat = fmtTag == 3 && (bits == 32 || bits == 64);
+                const bool isPcm = fmtTag == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32);
+                if (!(isFloat || isPcm) || channels == 0 || fileSr < 8000 || fileSr > 384000) break;
+                const int bps = bits / 8, frameBytes = bps * channels;
+                const double ratio = (double)fileSr / sr;
+                const int want = (int)std::ceil(kCabMaxLen * ratio) + 32;
+                int frames = (int)(size / (uint32_t)frameBytes);
+                if (frames > want) frames = want;
+                float* raw = new float[frames > 0 ? frames : 1];
+                unsigned char* buf = new unsigned char[frameBytes];
+                int n = 0;
+                for (; n < frames; ++n) {
+                    if (std::fread(buf, 1, frameBytes, f) != (size_t)frameBytes) break;
+                    float v = 0.0f;
+                    if (isFloat && bits == 32) { std::memcpy(&v, buf, 4); }
+                    else if (isFloat) { double d; std::memcpy(&d, buf, 8); v = (float)d; }
+                    else if (bits == 8) v = (buf[0] - 128) * (1.0f / 128.0f);
+                    else if (bits == 16) v = (int16_t)(buf[0] | (buf[1] << 8)) * (1.0f / 32768.0f);
+                    else if (bits == 24) v = (int32_t)(((uint32_t)buf[0] << 8) | ((uint32_t)buf[1] << 16) | ((uint32_t)buf[2] << 24)) * (1.0f / 2147483648.0f);
+                    else v = (int32_t)(buf[0] | (buf[1] << 8) | (buf[2] << 16) | ((uint32_t)buf[3] << 24)) * (1.0f / 2147483648.0f);
+                    raw[n] = std::isfinite(v) ? v : 0.0f;
+                }
+                if (fileSr == (uint32_t)(sr + 0.5f)) {
+                    result = n < kCabMaxLen ? n : kCabMaxLen;
+                    for (int i = 0; i < result; ++i) out[i] = raw[i];
+                } else if (n > 0) {
+                    // windowed-sinc resampling (16 zero crossings each side, cut off below both Nyquists)
+                    const double cut = ratio > 1.0 ? 1.0 / ratio : 1.0;
+                    const int half = (int)std::ceil(16.0 / cut);
+                    result = (int)std::floor(n / ratio);
+                    if (result > kCabMaxLen) result = kCabMaxLen;
+                    for (int i = 0; i < result; ++i) {
+                        const double t = i * ratio;
+                        const int c = (int)std::floor(t);
+                        double acc = 0.0;
+                        for (int k = c - half + 1; k <= c + half; ++k) {
+                            if (k < 0 || k >= n) continue;
+                            const double d = t - k, x = d * cut;
+                            const double sinc = std::fabs(x) < 1e-9 ? 1.0 : std::sin(3.141592653589793 * x) / (3.141592653589793 * x);
+                            const double win = 0.5 + 0.5 * std::cos(3.141592653589793 * d / half);
+                            acc += raw[k] * sinc * win * cut;
+                        }
+                        out[i] = (float)acc;
+                    }
+                }
+                delete[] buf;
+                delete[] raw;
+                break;
+            }
+            if (std::fseek(f, next, SEEK_SET) != 0) break;
+        }
+    }
+    std::fclose(f);
+    // a gentle 64-sample fade at the end of an IR that was cut short, so it does not end with a step
+    if (result >= kCabMaxLen)
+        for (int i = 0; i < 64; ++i) out[result - 64 + i] *= 0.5f + 0.5f * (float)std::cos(3.141592653589793 * (i + 1) / 65.0);
+    return result;
+}
+
 class Engine {
 public:
     void activate(float sampleRate)
@@ -167,11 +416,39 @@ public:
         fCMidPost = makeHP(clampf(kMidPostHpHz, 50.0f, 0.45f * fSr), 0.7071068f, fSr);
         fCLowHp = makeHP(kLowHpHz, 0.7071068f, fSr);
         fCLowBell = makePeak(kLowBellHz, kLowBellDb, kLowBellQ, fSr);
+        fCabStep = 1.0f / (kCabFadeS * fSr);
         resetState();
         fFirst = true;
     }
 
     void process(const Settings& s, const float* in, float* out, uint32_t frames)
+    {
+        // Cabinet. A new IR is swapped in while the cab part is silent (a quick fade down and up),
+        // so there is no click. When the cab is off and fully faded out it is skipped entirely.
+        {
+            const int pend = fCabPending.load(std::memory_order_acquire);
+            if (pend >= 0 && (fCabMix == 0.0f || fCabSwapG == 0.0f)) {
+                const int got = fCabPending.exchange(-1, std::memory_order_acq_rel);
+                if (got >= 0) { fCabActive = got; fCabInUse.store(got, std::memory_order_release); fCabConv.reset(); }
+            }
+        }
+        const CabIR& cabIr = fCabSlots[fCabActive];
+        fCabMixT = (s.cabOn && cabIr.headLen > 0) ? 1.0f : 0.0f;
+        fCabSwapT = (fCabPending.load(std::memory_order_acquire) >= 0 && fCabMix > 0.0f) ? 0.0f : 1.0f;
+        fCabLowT = s.cabLow ? 1.0f : 0.0f;
+        const bool cabRun = fCabMixT > 0.0f || fCabMix > 0.0f || fCabSwapG < 1.0f;
+        if (!cabRun) { fCabLow = fCabLowT; fCabWasRunning = false; }
+        else if (!fCabWasRunning) { fCabConv.reset(); fCabWasRunning = true; }
+
+        // The cab-free path is its own copy of the loop with the original's exact shape, so the compiler
+        // builds it just like the original Bass Prism: with no IR (or Cab off) the output is the same to
+        // the last bit. (Even an unused extra argument can change how the compiler orders the sums.)
+        if (cabRun) runBands<true>(s, in, out, frames);
+        else        runBands<false>(s, in, out, frames);
+    }
+
+    template <bool kCab>
+    void runBands(const Settings& s, const float* in, float* out, uint32_t frames)
     {
         const float f1T = clampf(s.lowMid, 40.0f, 0.2f * fSr);
         const float f2T = clampf(s.midHigh, 100.0f, 0.4f * fSr);
@@ -273,12 +550,46 @@ public:
                 high *= fPostH * makeup;
             }
 
-            const float wet = softCeiling((fLow * lowOut + fMid * mid + fHigh * high) * fOut);
-            out[i] = fByp * in[i] + (1.0f - fByp) * wet;
+            if (!kCab) {
+                // exactly the standard Bass Prism (same code, same order, so the same output to the last bit)
+                const float wet = softCeiling((fLow * lowOut + fMid * mid + fHigh * high) * fOut);
+                out[i] = fByp * in[i] + (1.0f - fByp) * wet;
+            } else {
+                fCabMix = rampTo(fCabMix, fCabMixT, fCabStep);
+                fCabSwapG = rampTo(fCabSwapG, fCabSwapT, fCabStep);
+                fCabLow = rampTo(fCabLow, fCabLowT, fCabStep);
+                const float lo = fLow * lowOut;
+                const float cabIn = fMid * mid + fHigh * high + fCabLow * lo;
+                const float cw = fCabConv.run(fCabSlots[fCabActive], fCabFft, cabIn);
+                const float sum = lo * (1.0f - fCabLow) + (cabIn + fCabMix * (cw - cabIn)) * fCabSwapG;
+                const float wet = softCeiling(sum * fOut);
+                out[i] = fByp * in[i] + (1.0f - fByp) * wet;
+            }
         }
     }
 
+    // Hand a new IR to the audio thread (background thread only; len 0 = no cab).
+    // Three slots: the one playing, the one waiting to be picked up, and a free one to fill.
+    // sr: the sample rate the IR was resampled to (the host may load the file before activate()).
+    void postCab(const float* h, int len, float sr)
+    {
+        fCabPending.exchange(-1, std::memory_order_acq_rel);   // drop a waiting IR the audio thread has not taken yet
+        const int inUse = fCabInUse.load(std::memory_order_acquire);
+        int slot = 0;
+        while (slot == fCabLastPosted || slot == inUse) ++slot;
+        prepareCabIR(fCabSlots[slot], fCabFft, h, len, sr);
+        fCabLastPosted = slot;
+        fCabPending.store(slot, std::memory_order_release);
+    }
+
 private:
+    static inline float rampTo(float v, float t, float step)
+    {
+        if (v < t) { v += step; if (v > t) v = t; }
+        else if (v > t) { v -= step; if (v < t) v = t; }
+        return v;
+    }
+
     void updateCrossovers()
     {
         fCoefF1 = fF1; fCoefF2 = fF2;
@@ -299,6 +610,7 @@ private:
         fLowHp.reset(); fLowBell.reset(); fLowLp.reset(); fMidPost.reset();
         for (int k = 0; k < 2; ++k) { fMidHpA[k].reset(); fMidHpB[k].reset(); }
         fEnv = 0.0f;
+        fCabConv.reset(); fCabMix = 0.0f; fCabSwapG = 1.0f; fCabWasRunning = false;
     }
 
     float fSr = 48000.0f, fSmooth = 0.0f, fAtk = 0.0f, fRel = 0.0f;
@@ -317,6 +629,15 @@ private:
     float fLoCut = 5.0f;
     OS2 fMidOS, fHighOS;
     float fEnv = 0.0f;
+
+    CabFft fCabFft;
+    CabIR fCabSlots[3];
+    CabConv fCabConv;
+    std::atomic<int> fCabPending{-1}, fCabInUse{0};
+    int fCabActive = 0, fCabLastPosted = 0;
+    float fCabMix = 0.0f, fCabSwapG = 1.0f, fCabLow = 0.0f, fCabStep = 0.002f;
+    float fCabMixT = 0.0f, fCabSwapT = 1.0f, fCabLowT = 0.0f;   // this block's targets
+    bool fCabWasRunning = false;
 };
 
 } // namespace BassPrism
@@ -328,7 +649,7 @@ class BassPrismPlugin : public Plugin
 {
 public:
     BassPrismPlugin()
-        : Plugin(kParameterCount, 0, 0)
+        : Plugin(kParameterCount, 0, 1)   // 1 state: the cabinet IR file
     {
         fParams[kLowComp] = 50.0f;
         fParams[kLowLevel] = -12.0f;
@@ -343,6 +664,8 @@ public:
         fParams[kLowMute] = 0.0f;
         fParams[kMidMute] = 0.0f;
         fParams[kHighMute] = 0.0f;
+        fParams[kCabOn] = 1.0f;
+        fParams[kCabLow] = 0.0f;
         fParams[kBypass] = 0.0f;
     }
 
@@ -351,7 +674,7 @@ protected:
     const char* getDescription() const override { return "Three-band parallel distortion for bass."; }
     const char* getMaker() const override { return DISTRHO_PLUGIN_BRAND; }
     const char* getLicense() const override { return "MIT"; }
-    uint32_t getVersion() const override { return d_version(1, 0, 0); } // = lv2:minorVersion 1, microVersion 0 (shown as 1.0)
+    uint32_t getVersion() const override { return d_version(1, 2, 0); } // = lv2:minorVersion 1, microVersion 2 (shown as 1.2)
     int64_t getUniqueId() const override { return d_cconst('B', 'P', 'r', 'm'); }
 
     void initParameter(uint32_t index, Parameter& p) override
@@ -416,6 +739,16 @@ protected:
             p.name = "High Mute"; p.symbol = "highmute";
             p.ranges.min = 0.0f; p.ranges.max = 1.0f; p.ranges.def = 0.0f;
             break;
+        case kCabOn:
+            p.hints |= kParameterIsInteger | kParameterIsBoolean;
+            p.name = "Cab"; p.symbol = "cabon";
+            p.ranges.min = 0.0f; p.ranges.max = 1.0f; p.ranges.def = 1.0f;
+            break;
+        case kCabLow:
+            p.hints |= kParameterIsInteger | kParameterIsBoolean;
+            p.name = "Low thru Cab"; p.symbol = "cablow";
+            p.ranges.min = 0.0f; p.ranges.max = 1.0f; p.ranges.def = 0.0f;
+            break;
         case kBypass:
             p.initDesignation(kParameterDesignationBypass); // TTL: lv2_enabled, lv2:designation lv2:enabled
             break;
@@ -425,7 +758,34 @@ protected:
     float getParameterValue(uint32_t i) const override { return i < kParameterCount ? fParams[i] : 0.0f; }
     void setParameterValue(uint32_t i, float v) override { if (i < kParameterCount) fParams[i] = v; }
 
-    void activate() override { fEngine.activate((float)getSampleRate()); }
+    // The cabinet IR file (MOD lists the files in the "Speaker Cabinets IRs" folder)
+    void initState(uint32_t, State& st) override
+    {
+        st.hints = kStateIsFilenamePath;
+        st.key = "irfile";
+        st.defaultValue = "";
+        st.label = "Cab IR";
+        st.description = "Speaker cabinet impulse response (.wav). The Mid and High bands go through it (and Low too with Low thru Cab).";
+       #ifdef __MOD_DEVICES__
+        st.fileTypes = "cabsim";
+       #endif
+    }
+
+    // called on a background thread, never the audio thread
+    void setState(const char* key, const char* value) override
+    {
+        if (std::strcmp(key, "irfile") != 0) return;
+        std::lock_guard<std::mutex> lock(fCabMutex);
+        fCabPath = value != nullptr ? value : "";
+        loadCab();
+    }
+
+    void activate() override
+    {
+        fEngine.activate((float)getSampleRate());
+        std::lock_guard<std::mutex> lock(fCabMutex);
+        if (fCabSr != (float)getSampleRate() && fCabPath.isNotEmpty()) loadCab();   // IR was prepared for another rate
+    }
 
     void run(const float** inputs, float** outputs, uint32_t frames) override
     {
@@ -444,12 +804,26 @@ protected:
         s.muteLow = fParams[kLowMute] > 0.5f;
         s.muteMid = fParams[kMidMute] > 0.5f;
         s.muteHigh = fParams[kHighMute] > 0.5f;
+        s.cabOn = fParams[kCabOn] > 0.5f;
+        s.cabLow = fParams[kCabLow] > 0.5f;
         fEngine.process(s, inputs[0], outputs[0], frames);
     }
 
 private:
     float fParams[kParameterCount];
     BassPrism::Engine fEngine;
+    std::mutex fCabMutex;
+    String fCabPath;
+    float fCabSr = 0.0f;
+
+    void loadCab()
+    {
+        fCabSr = (float)getSampleRate();
+        float* h = new float[BassPrism::kCabMaxLen];
+        const int len = fCabPath.isNotEmpty() ? BassPrism::readCabWav(fCabPath.buffer(), fCabSr, h) : 0;
+        fEngine.postCab(h, len, fCabSr);
+        delete[] h;
+    }
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BassPrismPlugin)
 };

@@ -31,6 +31,7 @@ After updating from version 1.1 or older, load your pedalboard again once. Your 
 - **Input Mode** defaults to **Auto**. Connect your bass to **Mono / Left** and you’ll hear it on both outputs. Auto saves CPU by processing one input until the first signal arrives on the right. It then stays in stereo, even during pauses. Choose **Stereo** to keep the inputs separate from the start, or **Mono / Left** to ignore the right input.
 - **Comp Mode** defaults to **Dual Mono**, with independent low-band compression on each side. **Stereo Link** applies the same gain reduction to both sides to keep the stereo image steady. **Mono Low** centres only the lows below the Low/Mid split and leaves the mids and highs in stereo.
 - **Cab** starts off in the stereo version. Choose a WAV file from **Speaker Cabinets IRs** and turn **Cab** on. A mono IR works on both sides. A stereo IR keeps its left and right channels, even with one bass plugged in. With Cab off or no IR selected, the plugin skips cabinet processing.
+- **Mid Boost** is off by default. Assign it to a footswitch to switch between two drive levels without moving the **Mid Drive** knob. For example, set the knob to 30% and step on the switch for 60%. Step again to return to 30%. **Mid Boost Direction** selects +30 or −30 percentage points, limited to 0–100%.
 
 ## How it works
 

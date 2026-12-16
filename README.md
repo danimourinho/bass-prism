@@ -1,7 +1,7 @@
 # Bass Prism
 
 **Three-band parallel bass distortion for MOD devices** (LV2 plugin)
-by HLG Audio Labs · free and open source (MIT licence) · mono in, mono out
+by HLG Audio Labs · free and open source (MIT licence) · mono and stereo
 
 <p align="center"><img src="docs/bass-prism-face.jpg" alt="Bass Prism pedal face" width="300"></p>
 
@@ -11,15 +11,27 @@ Bass Prism splits your bass into three bands (Low, Mid and High), treats each ba
 
 ## Installation
 
-The plugin is a single recipe file, [`bass-prism.mk`](bass-prism.mk) (download it from this page). To install it:
+Choose the recipe that fits your pedalboard. The two plugins can be installed side by side.
 
-1. Connect your MOD device over USB, open the MOD Cloud Builder (builder.mod.audio/buildroot) and upload `bass-prism.mk`.
+| Recipe | When to use it |
+|---|---|
+| [Bass Prism](bass-prism.mk) | One input and one output for a mono signal chain. |
+| [Bass Prism Stereo](bass-prism-stereo.mk) | Two inputs and two outputs for stereo effects, or a single bass feeding two outputs. Both sides share the knobs. |
+
+1. Connect your MOD device over USB, open the [MOD Cloud Builder](https://builder.mod.audio/buildroot) and upload the `.mk` file you chose.
 2. The builder compiles Bass Prism for the MOD Dwarf, MOD Duo and MOD Duo X in one go.
-3. Install it to your device from the builder, then add **Bass Prism** to a pedalboard like any other plugin.
+3. Install it to your device from the builder, then add **Bass Prism** or **Bass Prism Stereo** to a pedalboard like any other plugin.
 
 Note: the Cloud Builder installs to real MOD devices only, so it doesn't work for MOD Desktop.
 If an old version of Bass Prism is already on your device, remove it first so the new one shows up.
 After updating from version 1.1 or older, load your pedalboard again once. Your settings are kept.
+
+## Bass Prism Stereo
+
+- **Input Mode** defaults to **Auto**. Connect your bass to **Mono / Left** and you’ll hear it on both outputs. Auto saves CPU by processing one input until the first signal arrives on the right. It then stays in stereo, even during pauses. Choose **Stereo** to keep the inputs separate from the start, or **Mono / Left** to ignore the right input.
+- **Comp Mode** defaults to **Dual Mono**, with independent low-band compression on each side. **Stereo Link** applies the same gain reduction to both sides to keep the stereo image steady. **Mono Low** centres only the lows below the Low/Mid split and leaves the mids and highs in stereo.
+- **Cab** starts off in the stereo version. Choose a WAV file from **Speaker Cabinets IRs** and turn **Cab** on. A mono IR works on both sides. A stereo IR keeps its left and right channels, even with one bass plugged in. With Cab off or no IR selected, the plugin skips cabinet processing.
+- **Mid Boost** is off by default. Assign it to a footswitch to switch between two drive levels without moving the **Mid Drive** knob. For example, set the knob to 30% and step on the switch for 60%. Step again to return to 30%. **Mid Boost Direction** selects +30 or −30 percentage points, limited to 0–100%.
 
 ## How it works
 
@@ -45,7 +57,7 @@ After updating from version 1.1 or older, load your pedalboard again once. Your 
 | **Output** | 0–100 % | 70 | Master volume. 70 % is neutral (no boost or cut). |
 | **Feed** | DI / PRE-DRIVEN | DI | The small rocker switch at the bottom left of the pedal. DI is for a clean bass. PRE-DRIVEN is for a signal that is already distorted. See the next section. |
 | **Low / Mid / High Mute** | on / off | off | Mutes a whole band (its Level goes to silence). Handy for finding the sound of each band on its own. These are the small round **M** buttons on the pedal face (one above each band), and they are also in the settings screen. |
-| **Cab** (ON) | on / off | on | Turns the cabinet IR on or off. With no IR file loaded it does nothing. |
+| **Cab** (ON) | on / off | on (mono), off (stereo) | Turns the cabinet IR on or off. With no IR file loaded it does nothing. |
 | **Low thru Cab** (LOW THRU) | on / off | off | Off: only the Mid and High bands go through the cabinet, the Low band stays clean. On: all three bands go through it. |
 | **Cab IR** (IR) | a .wav file | none | The speaker cabinet impulse response. |
 | **Bypass** | on / off | off | Passes your dry signal straight through. |
@@ -64,7 +76,7 @@ Details:
 - The loudness of each cabinet is matched automatically (200 Hz to 5 kHz on average at 0 dB), so changing files does not make the volume jump.
 - No added latency. Switching ON or LOW THRU, or changing files while playing, uses a short 10 ms fade, so there are no clicks.
 - With no file loaded, or with ON switched off, Bass Prism sounds exactly as it does without the cabinet, sample for sample.
-- Most WAV files work: 8, 16, 24 or 32-bit, 32 or 64-bit float, mono or stereo (the first channel is used), at any common sample rate (it is converted to your device's rate). The first 2048 samples are used (about 43 ms at 48 kHz), which is plenty for a speaker cabinet.
+- Most WAV files work: 8, 16, 24 or 32-bit, 32 or 64-bit float, mono or stereo (Bass Prism uses the first channel and Bass Prism Stereo uses both), at any common sample rate (it is converted to your device's rate). The first 2048 samples are used (about 43 ms at 48 kHz), which is plenty for a speaker cabinet.
 
 ## The Feed switch: DI or PRE-DRIVEN
 
@@ -86,7 +98,7 @@ Tip: if your sound is fizzy with a pedal in front, flip to PRE-DRIVEN, then use 
 
 ## Compatibility
 
-Made for **MOD Dwarf, MOD Duo and MOD Duo X** and built from one recipe with the MOD Cloud Builder.
+Made for **MOD Dwarf, MOD Duo and MOD Duo X** and built with the MOD Cloud Builder.
 **Tested only on the MOD Dwarf.** It should work on the Duo and Duo X, but I haven't been able to test it there. Feedback is welcome.
 
 ## Known issue: help wanted
@@ -102,7 +114,7 @@ Thanks for trying it!
 
 ## Building from source
 
-The easiest way is the Cloud Builder recipe above. To build it yourself you need the [DPF](https://github.com/DISTRHO/DPF) framework:
+The Cloud Builder recipes above are self-contained. To build the mono plugin from the separate source files you need the [DPF](https://github.com/DISTRHO/DPF) framework:
 
 1. Check out DPF (the recipe uses commit `61d38eb638449647fb8395a35c5b8dab7e981ba7`).
 2. Copy the `src/` folder to `examples/bass-prism/` inside DPF.
@@ -113,7 +125,8 @@ The easiest way is the Cloud Builder recipe above. To build it yourself you need
 
 | Path | What it is |
 |---|---|
-| `bass-prism.mk` | One-file Buildroot recipe for the MOD Cloud Builder (contains everything below) |
+| `bass-prism.mk` | Self-contained mono recipe for the MOD Cloud Builder |
+| `bass-prism-stereo.mk` | Self-contained stereo recipe, including its source, controls and pedal artwork |
 | `src/` | The plugin source code (C++, built with DPF) |
 | `bundle/bass-prism.lv2/` | The LV2 description files (`.ttl`) and the pedal face (`modgui`) |
 | `docs/` | Pictures |
